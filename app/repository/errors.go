@@ -13,7 +13,7 @@ var (
 	ErrDuplicate  = errors.New("data duplikat")
 	ErrInUse      = errors.New("data masih dipakai")
 	ErrInvalidRef = errors.New("referensi tidak valid atau non-aktif")
-	ErrLocked 	  = errors.New("data terkunci karena sudah ada penerimaan")
+	ErrLocked     = errors.New("data terkunci karena sudah ada penerimaan")
 )
 
 // mapError menerjemahkan error pgx menjadi sentinel error milik repository
@@ -27,7 +27,7 @@ func mapError(err error) error {
 		case "23505":
 			return ErrDuplicate
 		case "23503":
-			return  ErrInvalidRef
+			return ErrInvalidRef
 		case "P0001":
 			return &model.RuleError{Message: pgErr.Message}
 		}
