@@ -30,6 +30,49 @@ func Register(app *fiber.App, pool *pgxpool.Pool, svc *service.Services) {
 	barang.Post("/", svc.Barang.Create)
 	barang.Put("/:id", svc.Barang.Replace)
 	barang.Delete("/:id", svc.Barang.Delete)
+
+	vendor := api.Group("/vendor", middleware.RequireJSON)
+	vendor.Get("/", svc.Vendor.List)
+	vendor.Get("/:id", svc.Vendor.Get)
+	vendor.Post("/", svc.Vendor.Create)
+	vendor.Put("/:id", svc.Vendor.Replace)
+	vendor.Delete("/:id", svc.Vendor.Delete)
+
+	margin := api.Group("/margin")
+	margin.Get("/", svc.Margin.List)
+	margin.Get("/aktif", svc.Margin.Active)
+	margin.Get("/:id", svc.Margin.Get)
+	margin.Post("/", middleware.RequireJSON, svc.Margin.Create)
+	margin.Put("/:id/aktifkan", svc.Margin.Activate)
+
+	pengadaan := api.Group("/pengadaan", middleware.RequireJSON)
+	pengadaan.Get("/", svc.Pengadaan.List)
+	pengadaan.Get("/belum-selesai", svc.Pengadaan.Unfinished) // WAJIB sebelum "/:id"
+	pengadaan.Get("/:id", svc.Pengadaan.Get)
+	pengadaan.Post("/", svc.Pengadaan.Create)
+	pengadaan.Post("/:id/detail", svc.Pengadaan.AddDetail)
+	pengadaan.Delete("/:id/detail/:detail_id", svc.Pengadaan.DeleteDetail)
+	pengadaan.Delete("/:id", svc.Pengadaan.Delete)
+
+	penerimaan := api.Group("/penerimaan", middleware.RequireJSON)
+	penerimaan.Get("/", svc.Penerimaan.List)
+	penerimaan.Get("/:id", svc.Penerimaan.Get)
+	penerimaan.Post("/", svc.Penerimaan.Create)
+
+	penjualan := api.Group("/penjualan")
+	penjualan.Get("/", svc.Penjualan.List)
+	penjualan.Get("/:id", svc.Penjualan.Get)
+	penjualan.Post("/", middleware.RequireJSON, svc.Penjualan.Create)
+	penjualan.Post("/:id/detail", middleware.RequireJSON, svc.Penjualan.AddDetail)
+	penjualan.Post("/:id/finalisasi", svc.Penjualan.Finalize)
+	penjualan.Delete("/:id/detail/:detail_id", svc.Penjualan.DeleteDetail)
+	penjualan.Delete("/:id", svc.Penjualan.Delete)
+
+	kartuStok := api.Group("/kartu-stok")
+	kartuStok.Get("/", svc.KartuStok.Summary)
+	kartuStok.Get("/:barang_id", svc.KartuStok.History)
+
+	api.Get("/dashboard", svc.Dashboard.Get)
 }
 
 func healthCheck(pool *pgxpool.Pool) func(*fiber.Ctx) error {
