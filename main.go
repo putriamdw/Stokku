@@ -28,8 +28,15 @@ func main() {
 
 	// Perakitan dari dalam ke luar: repository -> service
 	svc := &service.Services{
-		Satuan: service.NewSatuanService(repository.NewSatuanRepository(pool)),
-		Barang: service.NewBarangService(repository.NewBarangRepository(pool)),
+		Satuan:     service.NewSatuanService(repository.NewSatuanRepository(pool)),
+		Barang:     service.NewBarangService(repository.NewBarangRepository(pool)),
+		Vendor:     service.NewVendorService(repository.NewVendorRepository(pool)),
+		Margin:     service.NewMarginService(repository.NewMarginRepository(pool)),
+		Pengadaan:  service.NewPengadaanService(repository.NewPengadaanRepository(pool)),
+		Penerimaan: service.NewPenerimaanService(repository.NewPenerimaanRepository(pool)),
+		Penjualan:  service.NewPenjualanService(repository.NewPenjualanRepository(pool)),
+		KartuStok:  service.NewKartuStokService(repository.NewKartuStokRepository(pool)),
+		Dashboard:  service.NewDashboardService(repository.NewDashboardRepository(pool)),
 	}
 
 	app := config.NewApp(logger, pool, svc)
