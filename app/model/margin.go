@@ -13,5 +13,5 @@ type Margin struct {
 
 // body untuk POST /margin
 type MarginRequest struct {
-	Persen *int	`json:"persen"`
+	Persen *int `json:"persen"`
 }
