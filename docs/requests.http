@@ -1,0 +1,353 @@
+### Stokku: uji endpoint dari awal sampai akhir
+### Ekstensi VS Code: "REST Client" (humao.rest-client). Klik "Send Request" di atas tiap blok, berurutan dari atas.
+### Field body mengikuti docs/API.md; sesuaikan bila model Putri memakai nama lain.
+### Password admin dibaca dari environment .env (ADMIN_PASSWORD); jangan menulis password asli di file ini.
+
+@host = http://localhost:3000/api/v1
+@adminUser = admin
+@adminPass = {{$dotenv ADMIN_PASSWORD}}
+@pass = Rahasia123
+
+############################ 0. PUBLIK ############################
+
+### health
+GET {{host}}/health
+
+############################ 1. AUTH ############################
+
+### A1 login admin
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"{{adminUser}}","password":"{{adminPass}}"}
+
+### A2 password salah
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"{{adminUser}}","password":"salahsekali9"}
+
+### A3 username tidak ada (pesan harus sama dengan A2)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"tidakada","password":"salahsekali9"}
+
+### A5 tanpa token (harus 401 + WWW-Authenticate)
+GET {{host}}/auth/me
+
+### A6 dengan token
+GET {{host}}/auth/me
+Authorization: Bearer {{loginAdmin.response.body.data.access_token}}
+
+### A7 token diubah (tambahkan huruf di akhir)
+GET {{host}}/auth/me
+Authorization: Bearer {{loginAdmin.response.body.data.access_token}}x
+
+### A8 token alg none (tanpa signature)
+GET {{host}}/users
+Authorization: Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6ImFkbWluIiwic3ViIjoiMSJ9.
+
+### A10 refresh (rotasi)
+# @name refreshAdmin
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{"refresh_token":"{{loginAdmin.response.body.data.refresh_token}}"}
+
+### A11 refresh token lama dipakai lagi (harus 401)
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{"refresh_token":"{{loginAdmin.response.body.data.refresh_token}}"}
+
+############################ 2. USER & ROLE (admin) ############################
+### Pakai token terbaru dari A10.
+
+### R12 daftar role
+GET {{host}}/roles
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+### R2 buat gudang1
+# @name createGudang
+POST {{host}}/users
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"username":"gudang1","email":"gudang1@stokku.local","password":"{{pass}}","role":"gudang"}
+
+### R2 buat kasir1
+# @name createKasir1
+POST {{host}}/users
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"username":"kasir1","email":"kasir1@stokku.local","password":"{{pass}}","role":"kasir"}
+
+### R2 buat kasir2
+# @name createKasir2
+POST {{host}}/users
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"username":"kasir2","email":"kasir2@stokku.local","password":"{{pass}}","role":"kasir"}
+
+### username ganda beda huruf besar (harus 409)
+POST {{host}}/users
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"username":"KASIR1","email":"lain@stokku.local","password":"{{pass}}","role":"kasir"}
+
+### R10 admin ubah role dirinya sendiri (id admin = 1, harus 422)
+PATCH {{host}}/users/1/role
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"role":"kasir"}
+
+### R11 role tidak dikenal (harus 422)
+PATCH {{host}}/users/{{createKasir2.response.body.data.id}}/role
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"role":"direktur"}
+
+### R8 admin hapus dirinya sendiri (harus 403)
+DELETE {{host}}/users/1
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+############################ 3. LOGIN ROLE LAIN ############################
+
+### login gudang1
+# @name loginGudang
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"gudang1","password":"{{pass}}"}
+
+### login kasir1
+# @name loginKasir1
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"kasir1","password":"{{pass}}"}
+
+### login kasir2
+# @name loginKasir2
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"kasir2","password":"{{pass}}"}
+
+############################ 4. MATRIKS RBAC (contoh) ############################
+
+### R1 gudang melihat daftar user (harus 403)
+GET {{host}}/users
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+### R4 kasir1 melihat user lain (harus 403)
+GET {{host}}/users/{{createKasir2.response.body.data.id}}
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+### R3 kasir1 melihat dirinya sendiri (harus 200)
+GET {{host}}/users/{{createKasir1.response.body.data.id}}
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+### R6 kasir1 menonaktifkan dirinya sendiri lewat is_active (harus 403)
+PATCH {{host}}/users/{{createKasir1.response.body.data.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+{"is_active":false}
+
+### A16 kasir1 menyisipkan role admin pada PATCH dirinya (role harus tetap kasir)
+PATCH {{host}}/users/{{createKasir1.response.body.data.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+{"email":"kasir1@stokku.local","role":"admin"}
+
+### R15 kasir membuat satuan (harus 403)
+POST {{host}}/satuan
+Content-Type: application/json
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+{"nama_satuan":"dus"}
+
+### R18 kasir melihat pengadaan (harus 403)
+GET {{host}}/pengadaan
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+### R21 gudang membuat penjualan (harus 403)
+POST {{host}}/penjualan
+Content-Type: application/json
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+{}
+
+############################ 5. E2E: DATA MASTER (admin) ############################
+
+### E1 satuan
+# @name satuan
+POST {{host}}/satuan
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"nama_satuan":"pcs-uji"}
+
+### E1 barang (harga 10000)
+# @name barang
+POST {{host}}/barang
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"kode":"BRG-UJI-1","nama":"Barang Uji","satuan_id":{{satuan.response.body.data.id}},"harga":10000}
+
+### E1 vendor
+# @name vendor
+POST {{host}}/vendor
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"nama":"Vendor Uji","alamat":"Surabaya","telepon":"081234567890"}
+
+### E1 margin 20%
+# @name margin
+POST {{host}}/margin
+Content-Type: application/json
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+{"persen":20}
+
+### E1 aktifkan margin
+PUT {{host}}/margin/{{margin.response.body.data.id}}/aktifkan
+Authorization: Bearer {{refreshAdmin.response.body.data.access_token}}
+
+############################ 6. E2E: PENGADAAN & PENERIMAAN (gudang1) ############################
+
+### E2 buat pengadaan
+# @name pengadaan
+POST {{host}}/pengadaan
+Content-Type: application/json
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+{"vendor_id":{{vendor.response.body.data.id}}}
+
+### E3 tambah detail 50 (subtotal 500000, ppn 50000, total 550000)
+POST {{host}}/pengadaan/{{pengadaan.response.body.data.id}}/detail
+Content-Type: application/json
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+{"barang_id":{{barang.response.body.data.id}},"jumlah":50}
+
+### E4 barang yang sama lagi (harus 409)
+POST {{host}}/pengadaan/{{pengadaan.response.body.data.id}}/detail
+Content-Type: application/json
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+{"barang_id":{{barang.response.body.data.id}},"jumlah":5}
+
+### E5 penerimaan parsial 30
+POST {{host}}/penerimaan
+Content-Type: application/json
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+{"pengadaan_id":{{pengadaan.response.body.data.id}},"items":[{"barang_id":{{barang.response.body.data.id}},"jumlah_terima":30}]}
+
+### E6 penerimaan 30 lagi, melebihi sisa 20 (harus 422)
+POST {{host}}/penerimaan
+Content-Type: application/json
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+{"pengadaan_id":{{pengadaan.response.body.data.id}},"items":[{"barang_id":{{barang.response.body.data.id}},"jumlah_terima":30}]}
+
+### E7 penerimaan sisa 20 (pengadaan otomatis selesai)
+POST {{host}}/penerimaan
+Content-Type: application/json
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+{"pengadaan_id":{{pengadaan.response.body.data.id}},"items":[{"barang_id":{{barang.response.body.data.id}},"jumlah_terima":20}]}
+
+### cek status pengadaan (harus selesai)
+GET {{host}}/pengadaan/{{pengadaan.response.body.data.id}}
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+############################ 7. E2E: PENJUALAN (kasir1 vs kasir2) ############################
+
+### E9 buat penjualan (draft)
+# @name penjualan
+POST {{host}}/penjualan
+Content-Type: application/json
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+{}
+
+### E10 jumlah melebihi stok (harus 422)
+POST {{host}}/penjualan/{{penjualan.response.body.data.id}}/detail
+Content-Type: application/json
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+{"barang_id":{{barang.response.body.data.id}},"jumlah":100}
+
+### E11 jumlah 10 (harga_jual 12000)
+POST {{host}}/penjualan/{{penjualan.response.body.data.id}}/detail
+Content-Type: application/json
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+{"barang_id":{{barang.response.body.data.id}},"jumlah":10}
+
+### R23 kasir2 menambah detail pada penjualan kasir1 (harus 403)
+POST {{host}}/penjualan/{{penjualan.response.body.data.id}}/detail
+Content-Type: application/json
+Authorization: Bearer {{loginKasir2.response.body.data.access_token}}
+
+{"barang_id":{{barang.response.body.data.id}},"jumlah":1}
+
+### E12 kasir2 finalisasi penjualan kasir1 (harus 403)
+POST {{host}}/penjualan/{{penjualan.response.body.data.id}}/finalisasi
+Authorization: Bearer {{loginKasir2.response.body.data.access_token}}
+
+### E13 kasir1 finalisasi (200)
+POST {{host}}/penjualan/{{penjualan.response.body.data.id}}/finalisasi
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+### E14 tambah detail setelah final (harus 422)
+POST {{host}}/penjualan/{{penjualan.response.body.data.id}}/detail
+Content-Type: application/json
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+{"barang_id":{{barang.response.body.data.id}},"jumlah":1}
+
+############################ 8. KARTU STOK & DASHBOARD ############################
+
+### E15 riwayat kartu stok (masuk 30, masuk 20, keluar 10, saldo 40)
+GET {{host}}/kartu-stok/{{barang.response.body.data.id}}
+Authorization: Bearer {{loginKasir1.response.body.data.access_token}}
+
+### E16 dashboard
+GET {{host}}/dashboard
+Authorization: Bearer {{loginGudang.response.body.data.access_token}}
+
+############################ 9. LOGOUT ############################
+
+### A12 logout gudang
+POST {{host}}/auth/logout
+Content-Type: application/json
+
+{"refresh_token":"{{loginGudang.response.body.data.refresh_token}}"}
+
+### refresh setelah logout (harus 401)
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{"refresh_token":"{{loginGudang.response.body.data.refresh_token}}"}
+
+############################ 10. RATE LIMIT (jalankan TERAKHIR, kirim 6x berturut-turut) ############################
+
+### A17 klik Send 6 kali: 401 x5 lalu 429 + Retry-After
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"kasir2","password":"salahsekali9"}
