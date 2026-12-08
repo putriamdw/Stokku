@@ -1,6 +1,9 @@
 package service
 
 type Services struct {
+	Auth       *AuthService
+	User       *UserService
+	Role       *RoleService
 	Satuan     *SatuanService
 	Barang     *BarangService
 	Vendor     *VendorService
