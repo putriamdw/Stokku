@@ -8,7 +8,7 @@ Repositori: https://github.com/putriamdw/Stokku
 
 Stokku membantu pemilik usaha mencatat pengadaan barang ke vendor, penerimaan barang secara bertahap, penjualan barang, dan mutasi stok dalam satu alur yang saling terhubung. Pengadaan menyimpan harga beli pada saat pesanan dibuat, penerimaan menambah saldo melalui kartu stok, dan penjualan mengurangi saldo setelah finalisasi. Harga jual dihitung dari harga barang ditambah persentase margin yang aktif.
 
-Stokku dirancang sebagai backend REST API (Go). Data master dikelola lebih dahulu, lalu transaksi dibangun di atas data tersebut. Pendekatan ini membuat aturan bisnis dapat diuji secara terpisah dan memudahkan pengembangan antarmuka di masa depan tanpa mengubah kontrak inti. Proyek ini adalah boilerplate tugas kelompok: rancangan sistem lengkap, dengan fitur Satuan dan Barang yang sudah berjalan utuh.
+Stokku dirancang sebagai backend REST API (Go). Data master dikelola lebih dahulu, lalu transaksi dibangun di atas data tersebut. Pendekatan ini membuat aturan bisnis dapat diuji secara terpisah dan memudahkan pengembangan antarmuka di masa depan tanpa mengubah kontrak inti. Autentikasi JWT, otorisasi berbasis permission, data master, pengadaan, penerimaan, penjualan, kartu stok, dan dashboard sudah berjalan utuh dan diuji end-to-end.
 
 ## Role dan Hak Akses
 
@@ -18,19 +18,28 @@ Stokku dirancang sebagai backend REST API (Go). Data master dikelola lebih dahul
 | Gudang | Membuat pengadaan, mencatat penerimaan, melihat barang, vendor, dan kartu stok. | Tidak mengelola user, role, margin, dan penjualan. |
 | Kasir | Membuat penjualan, menambah detail, finalisasi, melihat barang, margin aktif, dan kartu stok. | Tidak mengubah data master dan pengadaan. |
 
-Pada boilerplate ini role baru merupakan rancangan. Tabel `roles` sudah dibuat dan tiga role awal sudah di-seed melalui migrasi, tetapi middleware autentikasi dan otorisasi belum diimplementasikan. Karena itu, seluruh endpoint yang tersedia saat ini dapat diakses tanpa token.
+Role disimpan pada tabel `roles` dan permission pada `role_permissions`; keduanya di-seed oleh `migrations/002_auth_rbac.sql`. Middleware memeriksa Bearer token lalu permission per endpoint. Identitas pembuat transaksi selalu diambil dari token, bukan dari body.
+
+### Autentikasi dan Otorisasi
+
+- Login menghasilkan access token HS256 berumur 15 menit dan refresh token opaque berumur 7 hari. Refresh token disimpan sebagai hash SHA-256 dan dirotasi setiap kali dipakai; logout atau perubahan password/status akun mencabutnya.
+- Access token membawa `sub`, `username`, `role`, `iss`, `iat`, dan `exp`. Role dibaca dari token, sehingga perubahan role baru berlaku setelah login ulang.
+- Endpoint terlindungi memakai header `Authorization: Bearer <access_token>`. Tanpa token → `401` + `WWW-Authenticate`; token valid tanpa permission → `403`.
+- Password di-hash dengan bcrypt cost 12, minimal 8 karakter, dan tidak pernah dikembalikan di response.
+- Login dibatasi 5 percobaan gagal per menit per IP (`429` + `Retry-After`); login sukses menghapus catatan gagal.
+- Permission yang dipakai: `user:*`, `role:*`, `master:*`, `pengadaan:*`, `penerimaan:*`, `penjualan:*`, `penjualan:update:any`, `kartu_stok:read`, dan `dashboard:read`.
 
 ## Fitur
 
-| No | Fitur | Role | Status pada boilerplate |
+| No | Fitur | Role | Status |
 |---|---|---|---|
-| 1 | Login dan profil pengguna | Semua | Rancangan |
-| 2 | Kelola data master: role, user, satuan, barang, vendor, margin | Admin | Sebagian: satuan dan barang |
-| 3 | Pengadaan barang ke vendor dengan PPN 10% | Admin, Gudang | Rancangan |
-| 4 | Penerimaan barang bertahap dengan validasi sisa | Admin, Gudang | Rancangan |
-| 5 | Penjualan draft dan finalisasi dengan stored procedure | Admin, Kasir | Rancangan |
-| 6 | Kartu stok dan riwayat mutasi | Semua | Rancangan |
-| 7 | Dashboard ringkasan aktivitas | Semua | Rancangan |
+| 1 | Login, refresh, logout, dan profil pengguna | Semua | Terimplementasi |
+| 2 | Kelola data master: role, user, satuan, barang, vendor, margin | Admin | Terimplementasi |
+| 3 | Pengadaan barang ke vendor dengan PPN 10% | Admin, Gudang | Terimplementasi |
+| 4 | Penerimaan barang bertahap dengan validasi sisa | Admin, Gudang | Terimplementasi |
+| 5 | Penjualan draft dan finalisasi dengan stored procedure | Admin, Kasir | Terimplementasi |
+| 6 | Kartu stok dan riwayat mutasi | Semua | Terimplementasi |
+| 7 | Dashboard ringkasan aktivitas | Semua | Terimplementasi |
 
 ### Alur Bisnis
 
@@ -42,18 +51,18 @@ Pada boilerplate ini role baru merupakan rancangan. Tabel `roles` sudah dibuat d
 
 | No | Aturan | Status |
 |---|---|---|
-| 1 | Jumlah, harga, dan persen tidak boleh negatif, jumlah item harus lebih dari nol. | Sebagian: validasi barang dan satuan |
-| 2 | Barang, vendor, dan satuan non-aktif tidak boleh dipakai pada transaksi baru. | Sebagian: referensi satuan dicek |
-| 3 | Penerimaan ditolak jika jumlah terima melebihi sisa atau pengadaan sudah selesai. | Rancangan |
-| 4 | Saldo kartu stok tidak boleh negatif, baris barang dikunci saat mutasi. | Rancangan |
-| 5 | Finalisasi hanya untuk penjualan draft dan hanya oleh pembuat atau admin. | Rancangan |
+| 1 | Jumlah, harga, dan persen tidak boleh negatif, jumlah item harus lebih dari nol. | Terimplementasi |
+| 2 | Barang, vendor, dan satuan non-aktif tidak boleh dipakai pada transaksi baru. | Terimplementasi |
+| 3 | Penerimaan ditolak jika jumlah terima melebihi sisa atau pengadaan sudah selesai. | Terimplementasi |
+| 4 | Saldo kartu stok tidak boleh negatif, baris barang dikunci saat mutasi. | Terimplementasi |
+| 5 | Finalisasi hanya untuk penjualan draft dan hanya oleh pembuat atau admin. | Terimplementasi |
 | 6 | Satuan tidak boleh dinonaktifkan jika masih dipakai barang aktif. | Terimplementasi |
-| 7 | Password minimal 8 karakter dan hash tidak pernah muncul di response. | Rancangan |
-| 8 | Semua uang menggunakan int64 rupiah tanpa pecahan. | Terimplementasi pada model dan migrasi |
+| 7 | Password minimal 8 karakter dan hash tidak pernah muncul di response. | Terimplementasi |
+| 8 | Semua uang menggunakan int64 rupiah tanpa pecahan. | Terimplementasi |
 
 ## Rancangan Database
 
-Rancangan database menggunakan tiga belas tabel, satu view, dan satu stored procedure. Seluruh nilai uang disimpan sebagai `BIGINT` rupiah tanpa desimal. Skema lengkap ada di `migrations/001_init.sql`.
+Rancangan database menggunakan lima belas tabel, satu view, dan satu stored procedure. Seluruh nilai uang disimpan sebagai `BIGINT` rupiah tanpa desimal. Skema inti ada di `migrations/001_init.sql`; tabel autentikasi `role_permissions` dan `refresh_tokens` ditambahkan oleh `migrations/002_auth_rbac.sql`.
 
 | No | Tabel | Fungsi | Kolom Utama dan Relasi |
 |---|---|---|---|
@@ -70,6 +79,8 @@ Rancangan database menggunakan tiga belas tabel, satu view, dan satu stored proc
 | 11 | penjualan | Header penjualan. | id, user_id, margin_id, status, total. |
 | 12 | detail_penjualan | Rincian barang dijual. | id, penjualan_id, barang_id, jumlah, harga_jual, subtotal. |
 | 13 | kartu_stok | Mutasi stok masuk dan keluar. | id, barang_id, jenis, jumlah, saldo, ref_tipe, ref_id. |
+| 14 | role_permissions | Pemetaan permission ke role. | role_id, permission_name; kunci gabungan. |
+| 15 | refresh_tokens | Refresh token aktif dan riwayat pencabutan. | id, user_id, token_hash (64 hex), expires_at, revoked_at, created_at. |
 
 ```mermaid
 erDiagram
@@ -191,8 +202,6 @@ erDiagram
     }
 ```
 
-![ERD Stokku](docs/erd.png)
-
 Catatan:
 
 1. Harga pada `detail_pengadaan` adalah snapshot harga barang saat pesanan dibuat, sehingga perubahan harga master tidak mengubah nilai pesanan lama.
@@ -221,68 +230,42 @@ Struktur folder:
 ```text
 Stokku/
 |-- app/
-|   |-- model/
-|   |   |-- response.go
-|   |   |-- satuan.go
-|   |   `-- barang.go
-|   |-- repository/
-|   |   |-- errors.go
-|   |   |-- satuan_repository.go
-|   |   `-- barang_repository.go
-|   `-- service/
-|       |-- errors.go
-|       |-- common_rules.go
-|       |-- common_rules_test.go
-|       |-- satuan_rules.go
-|       |-- satuan_rules_test.go
-|       |-- satuan_service.go
-|       |-- barang_rules.go
-|       |-- barang_rules_test.go
-|       |-- barang_service.go
-|       `-- services.go
-|-- config/
-|   |-- app.go
-|   |-- env.go
-|   `-- logger.go
-|-- database/
-|   `-- postgres.go
-|-- docs/
-|   |-- API.md
-|   `-- erd.png
-|-- helper/
-|   |-- request.go
-|   `-- response.go
-|-- middleware/
-|   `-- middleware.go
+|   |-- model/          # DTO dan bentuk data bersama
+|   |-- repository/     # akses PostgreSQL (pgx)
+|   `-- service/        # use case + aturan bisnis + unit test
+|-- config/             # env, Fiber app, logger, CORS
+|-- database/           # koneksi pgxpool
+|-- helper/             # response, request, JWT, password, authz, context
+|-- middleware/         # auth, permission, rate limit, logger, CORS
 |-- migrations/
-|   `-- 001_init.sql
-|-- route/
-|   `-- route.go
+|   |-- 001_init.sql
+|   `-- 002_auth_rbac.sql
+|-- route/              # pemetaan endpoint + penjaga
+|-- scripts/e2e.sh      # uji API end-to-end dengan curl
+|-- docs/
+|   `-- requests.http
 |-- main.go
 |-- go.mod
 |-- .env.example
 `-- README.md
 ```
 
-## Fitur yang Berjalan Utuh
+## Endpoint
 
-Boilerplate memiliki tiga kelompok endpoint yang berjalan: health, satuan, dan barang (total sebelas endpoint). Seluruh endpoint memakai prefix `/api/v1`.
+Seluruh endpoint memakai prefix `/api/v1`.
 
-| No | Method | Path | Fungsi Service | Status Sukses |
-|---|---|---|---|---|
-| 1 | GET | /api/v1/health | healthCheck | 200 |
-| 2 | GET | /api/v1/satuan | Satuan.List | 200 |
-| 3 | GET | /api/v1/satuan/:id | Satuan.Get | 200 |
-| 4 | POST | /api/v1/satuan | Satuan.Create | 201 |
-| 5 | PUT | /api/v1/satuan/:id | Satuan.Replace | 200 |
-| 6 | DELETE | /api/v1/satuan/:id | Satuan.Delete | 204 |
-| 7 | GET | /api/v1/barang | Barang.List | 200 |
-| 8 | GET | /api/v1/barang/:id | Barang.Get | 200 |
-| 9 | POST | /api/v1/barang | Barang.Create | 201 |
-| 10 | PUT | /api/v1/barang/:id | Barang.Replace | 200 |
-| 11 | DELETE | /api/v1/barang/:id | Barang.Delete | 204 |
-
-Request dengan body wajib memakai `Content-Type: application/json`. Body satuan berisi `nama_satuan`. Body barang berisi `kode`, `nama`, `satuan_id`, dan `harga` (int64, tidak boleh negatif). Daftar mendukung query `page`, `limit` (1 sampai 100), `search`, `sort`, `order`, dan `is_active`. Kode barang yang sudah dipakai menghasilkan 409 Conflict. Kontrak lengkap, termasuk endpoint rancangan, ada di [docs/API.md](docs/API.md).
+| Modul | Endpoint | Akses |
+|---|---|---|
+| Health | `GET /health` | Publik |
+| Auth | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` | Publik, kecuali `me` butuh Bearer |
+| User | `GET/POST /users`, `GET/PUT/PATCH/DELETE /users/:id`, `PATCH /users/:id/role` | Admin; pemilik untuk GET/PUT/PATCH dirinya |
+| Role | CRUD `/roles` | Admin |
+| Data master | CRUD `/satuan`, `/barang`, `/vendor`; `/margin` dan aktivasi | Baca semua role, tulis Admin |
+| Pengadaan | List, detail, buat, tambah/hapus item, hapus | Admin, Gudang |
+| Penerimaan | List, detail, buat | Admin, Gudang |
+| Penjualan | List, detail, buat, tambah/hapus detail, finalisasi, hapus | Admin, Kasir; pemilik atau `penjualan:update:any` |
+| Kartu stok | `GET /kartu-stok`, `GET /kartu-stok/:barang_id` | Semua role |
+| Dashboard | `GET /dashboard` | Semua role |
 
 ### Format Response dan Status
 
@@ -309,15 +292,19 @@ Request dengan body wajib memakai `Content-Type: application/json`. Body satuan 
 | 201 | Data baru dibuat, header Location disertakan. |
 | 204 | Data berhasil dinonaktifkan, tanpa body. |
 | 400 | JSON rusak atau id bukan angka positif. |
+| 401 | Belum login atau token tidak valid/kedaluwarsa. |
+| 403 | Tidak berhak atau akun nonaktif. |
 | 404 | Data atau endpoint tidak ditemukan. |
 | 409 | Duplikat nilai unik. |
+| 413 | Body melebihi 1 MB. |
 | 415 | Content-Type bukan application/json. |
 | 422 | Validasi field atau aturan bisnis gagal. |
+| 429 | Rate limit login. |
 | 500 | Kesalahan server, detail hanya di log. |
 
 ## Teknologi
 
-Go, Fiber v2, PostgreSQL dengan pgx/v5 (pgxpool), godotenv, `log/slog` (JSON) dengan lumberjack untuk rotasi log. Middleware: request id, recover, helmet, CORS, dan request logger.
+Go, Fiber v2, PostgreSQL dengan pgx/v5 (pgxpool), JWT HS256 (`golang-jwt/jwt/v5`), bcrypt, godotenv, `log/slog` (JSON) dengan lumberjack untuk rotasi log. Middleware: request id, recover, helmet, CORS, request logger, autentikasi Bearer, permission RBAC, validasi Content-Type, dan rate limit login.
 
 ## Cara Menjalankan
 
@@ -329,18 +316,24 @@ cd Stokku
 cp .env.example .env
 createdb stokku
 psql "$DATABASE_URL" -f migrations/001_init.sql
+psql "$DATABASE_URL" -f migrations/002_auth_rbac.sql
 go mod tidy
 go run .
 ```
 
-Isi `.env` dari `.env.example`, minimal `DATABASE_URL`. Server berjalan di `http://localhost:3000`. Cek dengan `GET /api/v1/health`.
+Isi `.env` dari `.env.example`, minimal `DATABASE_URL`, `JWT_SECRET` (gunakan `openssl rand -hex 32`), dan `ADMIN_*`. Saat server pertama kali berjalan, akun admin dibuat otomatis bila belum ada. Server berjalan di `http://localhost:3000`; cek dengan `GET /api/v1/health` lalu login memakai akun admin.
 
 | Variabel | Keterangan |
 |---|---|
 | DATABASE_URL | Wajib, koneksi PostgreSQL. |
 | APP_NAME, APP_PORT | Nama aplikasi dan port (bawaan 3000). |
 | LOG_LEVEL | Opsional, bawaan `info`. |
-| JWT_SECRET, JWT_EXPIRE_HOURS, ADMIN_* | Disiapkan untuk autentikasi, belum dipakai. |
+| JWT_SECRET | Wajib, minimal 32 karakter; dipakai menandatangani access token. |
+| JWT_ISSUER | Opsional, bawaan `stokku`. |
+| JWT_ACCESS_TTL_MINUTES | Opsional, bawaan 15 menit. |
+| JWT_REFRESH_TTL_DAYS | Opsional, bawaan 7 hari. |
+| ALLOWED_ORIGINS | Opsional, daftar origin CORS dipisah koma. |
+| ADMIN_USERNAME, ADMIN_EMAIL, ADMIN_PASSWORD | Seed akun admin saat server pertama kali berjalan. |
 
 Berkas `.env` asli tidak boleh di-commit. Log ditulis ke stdout dan `logs/app.log`. Saat menerima SIGINT atau SIGTERM, server memberi waktu sepuluh detik agar request yang berjalan selesai sebelum ditutup.
 
@@ -352,7 +345,14 @@ go vet ./...
 go test ./...
 ```
 
-Unit test mencakup aturan validasi satuan dan barang serta penghitungan total halaman. Hasil pengujian otomatis dan delapan belas skenario pengujian manual API dimuat pada laporan (Bab IV).
+Unit test mencakup aturan validasi, keamanan password, JWT, permission set, authz, dan aturan bisnis transaksi. Uji API end-to-end tersedia di `scripts/e2e.sh` (curl):
+
+```bash
+# server harus berjalan dan database sudah dimigrasi + admin ter-seed
+ADMIN_PASS="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2-)" bash scripts/e2e.sh
+```
+
+Hasil eksekusi terakhir: 115 pemeriksaan otomatis lulus, A9 (token kedaluwarsa) lulus secara manual, dan 80 request Insomnia lulus.
 
 ## Anggota dan Peran
 
@@ -367,4 +367,7 @@ Setiap anggota bekerja di branch sendiri dengan micro commit (Conventional Commi
 
 ## Batasan Saat Ini
 
-Autentikasi JWT, otorisasi berbasis role, dan fitur transaksi (pengadaan, penerimaan, penjualan, kartu stok, dashboard) masih berupa rancangan dan akan dilengkapi pada pengembangan berikutnya.
+- Rate limit login disimpan di memori proses, sehingga tiap instance memiliki hitungan sendiri.
+- Belum ada endpoint untuk mencabut semua sesi user secara manual; pencabutan massal terjadi saat password diubah atau akun dinonaktifkan.
+- Belum ada frontend; API diuji lewat curl, REST Client, dan Insomnia.
+- Penghapusan data master memakai soft delete, sehingga data historis tetap tersimpan.

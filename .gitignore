@@ -6,3 +6,8 @@ logs/
 .DS_Store
 .vscode/
 .idea/
+
+/*.md
+!/README.md
+/docs/**/*.md
+/insomnia.json
