@@ -15,28 +15,50 @@ import (
 )
 
 // Register memasang middleware global
-func Register(app *fiber.App, logger *slog.Logger) {
-	app.Use(requestid.New())       // beri setiap request satu ID unik
-	app.Use(recover.New())         // tangkap panic agar server tidak mati
-	app.Use(helmet.New())          // header keamanan dasar
-	app.Use(cors.New())            // atur CORS
-	app.Use(RequestLogger(logger)) // catat setiap request
+func Register(app *fiber.App, logger *slog.Logger, allowedOrigins []string) {
+	app.Use(requestid.New())            // beri setiap request satu ID unik
+	app.Use(recover.New())              // tangkap panic agar server tidak mati
+	app.Use(helmet.New())               // header keamanan dasar
+	app.Use(corsPolicy(allowedOrigins)) // hanya origin yang diizinkan
+	app.Use(RequestLogger(logger))      // catat setiap request
 }
 
-// RequestLogger mencatat setiap request sebagai satu baris JSON
+// corsPolicy membatasi origin dan mengizinkan header Authorization untuk Bearer token.
+func corsPolicy(allowedOrigins []string) fiber.Handler {
+	origins := strings.Join(allowedOrigins, ",")
+	if strings.TrimSpace(origins) == "" {
+		origins = "http://localhost:5173"
+	}
+	return cors.New(cors.Config{
+		AllowOrigins: origins,
+		AllowHeaders: "Origin, Content-Type, Accept, Authorization",
+		AllowMethods: "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+		MaxAge:       300,
+	})
+}
+
+// RequestLogger mencatat setiap request sebagai satu baris JSON.
+// Request terautentikasi menyertakan user_id dan role.
 func RequestLogger(logger *slog.Logger) func(*fiber.Ctx) error {
 	return func(c *fiber.Ctx) error {
 		start := time.Now()
 		err := c.Next()
 		requestID, _ := c.Locals("requestid").(string)
-		logger.Info("http_request",
+		attrs := []any{
 			slog.String("request_id", requestID),
 			slog.String("method", c.Method()),
 			slog.String("path", c.Path()),
 			slog.Int("status", c.Response().StatusCode()),
 			slog.Duration("duration", time.Since(start)),
 			slog.String("ip", c.IP()),
-		)
+		}
+		if user := helper.CurrentUser(c); user.UserID > 0 {
+			attrs = append(attrs,
+				slog.Int("user_id", user.UserID),
+				slog.String("role", user.Role),
+			)
+		}
+		logger.Info("http_request", attrs...)
 		return err
 	}
 }

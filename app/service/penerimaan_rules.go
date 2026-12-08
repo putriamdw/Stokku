@@ -11,9 +11,6 @@ func ValidatePenerimaan(req model.PenerimaanRequest) map[string]string {
 	if req.PengadaanID < 1 {
 		errs["pengadaan_id"] = "wajib diisi"
 	}
-	if req.UserID < 1 {
-		errs["user_id"] = "wajib diisi"
-	}
 	if len(req.Items) == 0 {
 		errs["items"] = "minimal satu barang"
 		return errs

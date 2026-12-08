@@ -34,15 +34,15 @@ func TestCekPenerimaan(t *testing.T) {
 }
 
 func TestValidatePenerimaan(t *testing.T) {
-	ok := model.PenerimaanRequest{PengadaanID: 1, UserID: 1,
+	ok := model.PenerimaanRequest{PengadaanID: 1,
 		Items: []model.ItemTerima{{BarangID: 1, JumlahTerima: 5}}}
 	if errs := ValidatePenerimaan(ok); len(errs) != 0 {
 		t.Fatalf("seharusnya lolos, dapat %v", errs)
 	}
-	if errs := ValidatePenerimaan(model.PenerimaanRequest{PengadaanID: 1, UserID: 1}); errs["items"] == "" {
+	if errs := ValidatePenerimaan(model.PenerimaanRequest{PengadaanID: 1}); errs["items"] == "" {
 		t.Error("items kosong seharusnya ditolak")
 	}
-	dup := model.PenerimaanRequest{PengadaanID: 1, UserID: 1,
+	dup := model.PenerimaanRequest{PengadaanID: 1,
 		Items: []model.ItemTerima{{BarangID: 1, JumlahTerima: 5}, {BarangID: 1, JumlahTerima: 2}}}
 	if errs := ValidatePenerimaan(dup); len(errs) == 0 {
 		t.Error("barang duplikat seharusnya ditolak")

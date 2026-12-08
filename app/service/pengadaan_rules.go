@@ -14,9 +14,6 @@ func ValidatePengadaan(req model.PengadaanRequest) map[string]string {
 	if req.VendorID < 1 {
 		errs["vendor_id"] = "wajib diisi"
 	}
-	if req.UserID < 1 {
-		errs["user_id"] = "wajib diisi"
-	}
 	return errs
 }
 

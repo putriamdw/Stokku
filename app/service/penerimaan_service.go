@@ -62,7 +62,8 @@ func (s *PenerimaanService) Create(c *fiber.Ctx) error {
 	cek := func(status string, sisa map[int]int) error {
 		return CekPenerimaan(status, sisa, req.Items)
 	}
-	item, err := s.repo.Create(ctx, req, cek)
+	current := helper.CurrentUser(c)
+	item, err := s.repo.Create(ctx, req, current.UserID, cek)
 	if err != nil {
 		return translateError(c, err, "pengadaan", "gagal menyimpan penerimaan")
 	}

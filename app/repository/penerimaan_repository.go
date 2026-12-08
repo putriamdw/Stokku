@@ -19,7 +19,7 @@ type PenerimaanCheck func(status string, sisa map[int]int) error
 type PenerimaanRepository interface {
 	FindAll(ctx context.Context, q model.ListQuery, pengadaanID int) ([]model.Penerimaan, int, error)
 	FindByID(ctx context.Context, id int) (model.PenerimaanLengkap, error)
-	Create(ctx context.Context, req model.PenerimaanRequest, cek PenerimaanCheck) (model.PenerimaanLengkap, error)
+	Create(ctx context.Context, req model.PenerimaanRequest, userID int, cek PenerimaanCheck) (model.PenerimaanLengkap, error)
 }
 
 type penerimaanRepository struct{ pool *pgxpool.Pool }
@@ -96,7 +96,7 @@ func (r *penerimaanRepository) FindByID(ctx context.Context, id int) (model.Pene
 }
 
 // Kunci pengadaan -> hitung sisa -> cek aturan -> header -> detail + kartu stok -> status selesai
-func (r *penerimaanRepository) Create(ctx context.Context, req model.PenerimaanRequest, cek PenerimaanCheck) (model.PenerimaanLengkap, error) {
+func (r *penerimaanRepository) Create(ctx context.Context, req model.PenerimaanRequest, userID int, cek PenerimaanCheck) (model.PenerimaanLengkap, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return model.PenerimaanLengkap{}, err
@@ -130,7 +130,7 @@ func (r *penerimaanRepository) Create(ctx context.Context, req model.PenerimaanR
 	err = tx.QueryRow(ctx,
 		`INSERT INTO penerimaan (pengadaan_id, user_id)
 		 SELECT $1::int, u.id FROM users u WHERE u.id = $2
-		 RETURNING id`, req.PengadaanID, req.UserID).Scan(&penerimaanID)
+		 RETURNING id`, req.PengadaanID, userID).Scan(&penerimaanID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.PenerimaanLengkap{}, ErrInvalidRef
 	}
