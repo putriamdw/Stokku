@@ -73,8 +73,10 @@ func (s *MarginService) Create(c *fiber.Ctx) error {
 	if errs := ValidateMargin(req); len(errs) > 0 {
 		return helper.FailValidation(c, errs)
 	}
-	
-	item, err := s.repo.Create(ctx, model.Margin{Persen: *req.Persen})
+
+	current := helper.CurrentUser(c)
+	createdBy := current.UserID
+	item, err := s.repo.Create(ctx, model.Margin{Persen: *req.Persen, CreatedBy: &createdBy})
 	if err != nil {
 		return translateError(c, err, "margin", "gagal menyimpan margin")
 	}

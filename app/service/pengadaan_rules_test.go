@@ -27,14 +27,11 @@ func TestHitungTotal(t *testing.T) {
 }
 
 func TestValidatePengadaan(t *testing.T) {
-	if errs := ValidatePengadaan(model.PengadaanRequest{VendorID: 1, UserID: 1}); len(errs) != 0 {
+	if errs := ValidatePengadaan(model.PengadaanRequest{VendorID: 1}); len(errs) != 0 {
 		t.Errorf("seharusnya lolos, dapat %v", errs)
 	}
-	errs := ValidatePengadaan(model.PengadaanRequest{})
-	for _, f := range []string{"vendor_id", "user_id"} {
-		if _, ok := errs[f]; !ok {
-			t.Errorf("field %q seharusnya ditolak", f)
-		}
+	if errs := ValidatePengadaan(model.PengadaanRequest{}); errs["vendor_id"] == "" {
+		t.Error("vendor_id kosong seharusnya ditolak")
 	}
 }
 

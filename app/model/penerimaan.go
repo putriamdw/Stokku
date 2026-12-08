@@ -34,10 +34,8 @@ type ItemTerima struct {
 	JumlahTerima int `json:"jumlah_terima"`
 }
 
-// Body POST /penerimaan
-// user_id dikirim manual selama belum ada login
+// Body POST /penerimaan. user_id tidak ada di body; diambil dari token.
 type PenerimaanRequest struct {
 	PengadaanID int          `json:"pengadaan_id"`
-	UserID      int          `json:"user_id"`
 	Items       []ItemTerima `json:"items"`
 }

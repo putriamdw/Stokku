@@ -74,7 +74,8 @@ func (s *PengadaanService) Create(c *fiber.Ctx) error {
 	if errs := ValidatePengadaan(req); len(errs) > 0 {
 		return helper.FailValidation(c, errs)
 	}
-	item, err := s.repo.Create(ctx, model.Pengadaan{VendorID: req.VendorID, UserID: req.UserID})
+	current := helper.CurrentUser(c)
+	item, err := s.repo.Create(ctx, model.Pengadaan{VendorID: req.VendorID, UserID: current.UserID})
 	if err != nil {
 		return translateError(c, err, "pengadaan", "gagal menyimpan pengadaan")
 	}

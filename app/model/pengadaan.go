@@ -37,10 +37,9 @@ type PengadaanLengkap struct {
 }
 
 // PengadaanRequest adalah body POST /pengadaan.
-// user_id dikirim manual selama belum ada login; nanti diambil dari token.
+// user_id tidak ada di body; diambil dari token oleh service.
 type PengadaanRequest struct {
 	VendorID int `json:"vendor_id"`
-	UserID   int `json:"user_id"`
 }
 
 // DetailPengadaanRequest adalah body POST /pengadaan/:id/detail.
