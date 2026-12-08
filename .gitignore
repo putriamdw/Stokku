@@ -9,5 +9,5 @@ logs/
 
 /*.md
 !/README.md
-/docs/**/*.md
+/docs/
 /insomnia.json
